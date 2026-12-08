@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#09090b" />
+  <title>拍照保存 · SnapLocal</title>
+  <link rel="stylesheet" href="/css/shoot.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- Top Camera Bar -->
+    <header class="cam-topbar">
+      <div class="cam-topbar-left">
+        <a href="/" class="back-console-btn hidden" id="btnBackConsole" title="返回电脑端控制台">
+          ← 控制台
+        </a>
+        <div class="conn-pill" id="connPill">
+          <span class="conn-dot" id="connDot"></span>
+          <span class="conn-label" id="connLabel">连接中...</span>
+        </div>
+      </div>
+
+      <div class="cam-tools" id="liveTools">
+        <button type="button" class="tool-btn" id="btnAutoCrop" aria-pressed="true" title="自动裁边：拍完自动裁掉多余背景" aria-label="切换自动裁边">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 2v16h16"/>
+            <path d="M2 6h16v16"/>
+          </svg>
+        </button>
+        <button type="button" class="tool-btn" id="btnGrid" title="构图网格线" aria-label="切换九宫格辅助线">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <line x1="9" y1="3" x2="9" y2="21"/>
+            <line x1="15" y1="3" x2="15" y2="21"/>
+            <line x1="3" y1="9" x2="21" y2="9"/>
+            <line x1="3" y1="15" x2="21" y2="15"/>
+          </svg>
+        </button>
+        <button type="button" class="tool-btn hidden" id="btnTorch" title="闪光灯/补光" aria-label="切换补光灯">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Camera Viewport -->
+    <main class="viewport">
+      <!-- Shooting name queue (shown when an Excel/CSV list is active) -->
+      <div class="name-queue-banner hidden" id="nameQueueBanner" role="status" aria-live="polite">
+        <div class="nqb-head">
+          <span class="nqb-kicker" id="nameQueueKicker">下一位</span>
+          <span class="nqb-progress" id="nameQueueProgressText">0 / 0</span>
+        </div>
+        <div class="nqb-row">
+          <strong class="nqb-name" id="nameQueueName">—</strong>
+          <button type="button" class="nqb-skip" id="btnSkipName">跳过</button>
+        </div>
+        <div class="nqb-track" aria-hidden="true"><span id="nameQueueBar"></span></div>
+      </div>
+
+      <!-- Mode A: WebRTC Live Camera Stage -->
+      <section class="live-stage" id="liveStage">
+        <video id="cameraVideo" autoplay playsinline muted></video>
+
+        <!-- Rule-of-Thirds Grid Overlay -->
+        <div class="grid-overlay hidden" id="gridOverlay" aria-hidden="true">
+          <span class="g-v g-v1"></span>
+          <span class="g-v g-v2"></span>
+          <span class="g-h g-h1"></span>
+          <span class="g-h g-h2"></span>
+        </div>
+
+        <!-- Shutter Flash Effect -->
+        <div class="shutter-flash" id="shutterFlash" aria-hidden="true"></div>
+
+        <!-- Live Resolution Indicator -->
+        <div class="res-badge hidden" id="liveResBadge"></div>
+
+        <!-- Web camera multi-shot bar -->
+        <div class="live-mode-bar">
+          <button type="button" class="live-quick-toggle" id="btnLiveAutoSave" aria-pressed="true" title="多拍：连续拍摄并自动保存">
+            <span class="lqt-label" id="liveModeLabel">多拍</span>
+            <span class="lqt-track" aria-hidden="true"><span class="lqt-knob"></span></span>
+          </button>
+          <button type="button" class="live-finish-btn hidden" id="btnFinishBatch">完成</button>
+        </div>
+
+        <!-- Live save progress chip -->
+        <div class="live-save-chip hidden" id="liveSaveChip" role="status" aria-live="polite">
+          <span class="lsc-spinner" id="liveSaveSpinner" aria-hidden="true"></span>
+          <span id="liveSaveChipText">保存中…</span>
+        </div>
+
+        <!-- Live Camera Fallback / Permission / Non-HTTPS State -->
+        <div class="live-fallback hidden" id="liveFallback">
+          <div class="fallback-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+              <circle cx="12" cy="13" r="3.5"/>
+            </svg>
+          </div>
+          <h2 id="fallbackTitle">需要开启摄像头权限</h2>
+          <p id="fallbackDesc">请在浏览器弹窗中点击「允许」，即可使用网页相机拍照。</p>
+          <div class="fallback-actions">
+            <button type="button" class="pill-btn pill-btn-primary" id="btnRetryCamera">重新请求摄像头</button>
+            <a href="#" class="pill-btn pill-btn-primary hidden" id="btnGoHttps">切换到 HTTPS 使用网页相机</a>
+            <button type="button" class="pill-btn pill-btn-secondary" id="btnSwitchToNative">选择图片 / 系统相机</button>
+            <button type="button" class="pill-btn pill-btn-ghost" id="btnMockCamera">开启模拟取景（在线体验）</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Mode B: Native OS Camera Stage -->
+      <section class="native-stage hidden" id="nativeStage">
+        <div class="native-card">
+          <div class="native-emblem" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+              <circle cx="12" cy="13" r="4"/>
+            </svg>
+          </div>
+          <h2>调用手机系统相机</h2>
+          <p>拍完自动存入电脑；连续多拍请使用「网页相机」</p>
+
+          <button type="button" class="native-primary-btn" id="btnTriggerBackCam">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <circle cx="12" cy="12" r="4" fill="currentColor"/>
+            </svg>
+            <span id="btnBackCamLabel">打开相机拍照</span>
+          </button>
+
+          <div class="native-sub-actions">
+            <button type="button" class="native-sub-btn" id="btnTriggerFrontCam">前置自拍</button>
+            <button type="button" class="native-sub-btn" id="btnTriggerAlbum">从相册选图</button>
+          </div>
+
+          <!-- Upload Quality Option -->
+          <div class="quality-toggle" role="group" aria-label="保存画质">
+            <button type="button" class="q-btn active" data-quality="original">原图直传</button>
+            <button type="button" class="q-btn" data-quality="compressed">高清 JPG 省空间</button>
+          </div>
+
+          <!-- Optional switch to HTTPS banner when on plain HTTP -->
+          <a href="#" class="https-upgrade-tip hidden" id="nativeHttpsBanner">
+            想连续多拍？切换到 HTTPS 使用网页相机 →
+          </a>
+        </div>
+
+        <!-- Auto-save progress / success overlay -->
+        <div class="auto-save-overlay hidden" id="autoSaveOverlay" role="status" aria-live="polite">
+          <div class="auto-save-card" id="autoSaveCard">
+            <div class="auto-save-main">
+              <img class="auto-save-thumb" id="autoSaveThumb" alt="正在保存的照片" />
+              <div class="auto-save-info">
+                <strong id="autoSaveTitle">正在保存到电脑…</strong>
+                <span class="auto-save-file" id="autoSaveFileName"></span>
+                <div class="auto-save-bar"><span id="autoSaveBar"></span></div>
+                <span class="auto-save-pct" id="autoSavePct">0%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Auto crop feedback (visible in both camera modes) -->
+      <div class="crop-badge hidden" id="cropBadge" aria-live="polite"></div>
+    </main>
+
+    <!-- Offline retry queue bar -->
+    <button type="button" class="offline-queue-bar hidden" id="offlineQueueBar" aria-live="polite">
+      <span class="oqb-spinner" id="offlineQueueSpinner" aria-hidden="true"></span>
+      <span id="offlineQueueText">离线暂存 0 张</span>
+    </button>
+
+    <!-- Hidden File Inputs for Native Camera & Album -->
+    <input type="file" id="nativeBackInput" accept="image/*" capture="environment" class="sr-only" />
+    <input type="file" id="nativeFrontInput" accept="image/*" capture="user" class="sr-only" />
+    <input type="file" id="albumPickInput" accept="image/*" class="sr-only" />
+
+    <!-- Bottom Camera Control Dock -->
+    <footer class="cam-dock">
+      <!-- Mode Switcher -->
+      <div class="mode-switcher" role="tablist" aria-label="拍照模式">
+        <button type="button" class="mode-tab active" data-mode="live" role="tab" aria-selected="true">网页相机</button>
+        <button type="button" class="mode-tab" data-mode="native" role="tab" aria-selected="false">系统相机</button>
+      </div>
+
+      <!-- Shutter Row -->
+      <div class="shutter-row">
+        <!-- Left: Recent Saved Thumbnail -->
+        <div class="dock-action">
+          <button type="button" class="dock-side-btn recent-btn" id="btnOpenHistory" aria-label="查看已保存照片">
+            <img id="recentThumbImg" class="hidden" alt="最近保存" />
+            <svg id="recentPlaceholderIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="3"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <polyline points="21 15 16 10 5 21"/>
+            </svg>
+            <span class="saved-count-badge hidden" id="savedCountBadge">0</span>
+          </button>
+          <span class="dock-label">已存</span>
+        </div>
+
+        <!-- Center: Big Tactile Shutter Button -->
+        <div class="dock-action dock-action-center">
+          <button type="button" class="shutter-btn" id="btnShutter" aria-label="拍照">
+            <span class="shutter-inner"></span>
+          </button>
+          <span class="dock-label dock-label-strong">拍照</span>
+        </div>
+
+        <!-- Right: Flip Front/Back Camera (in live mode) or Pick Album (in native mode) -->
+        <div class="dock-action">
+          <button type="button" class="dock-side-btn" id="btnRightAction" aria-label="切换前后摄像头">
+            <svg id="iconFlipCam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4"/>
+              <path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/>
+            </svg>
+            <svg id="iconAlbum" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </button>
+          <span class="dock-label" id="rightActionLabel">翻转</span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- =================================================================== -->
+    <!-- Fullscreen Photo Preview & Save / Retake Confirmation View          -->
+    <!-- =================================================================== -->
+    <section class="preview-screen hidden" id="previewScreen" role="dialog" aria-modal="true" aria-label="照片预览确认">
+      <div class="preview-topbar">
+        <span class="preview-meta-pill" id="previewMetaPill">预览照片</span>
+        <button type="button" class="zoom-pill" id="btnToggleZoom">1× 放大检查</button>
+      </div>
+
+      <div class="preview-canvas-wrap" id="previewStage">
+        <img id="previewImage" alt="拍照预览" draggable="false" />
+        <div class="preview-heic-note hidden" id="previewFallbackNote">
+          <strong>已获取照片文件</strong>
+          <p id="previewFallbackFile"></p>
+          <span>当前浏览器不支持直接解码该格式预览，点击下方「保存到电脑」即可原图保存</span>
+        </div>
+      </div>
+
+      <!-- Optional Subfolder & Custom Filename Panel -->
+      <div class="preview-controls">
+        <div class="save-options-card">
+          <!-- Subfolder Chips Row -->
+          <div class="opt-row">
+            <span class="opt-label">目录</span>
+            <div class="folder-scroll" id="previewFolderChips"></div>
+          </div>
+
+          <!-- Inline New Subfolder Mini Bar (hidden unless + 新建 tapped) -->
+          <div class="new-sub-bar hidden" id="newSubBar">
+            <input type="text" id="newSubInput" maxlength="40" placeholder="输入新子文件夹名，如：证件" />
+            <button type="button" class="mini-btn mini-btn-ok" id="btnCreateSubConfirm">创建</button>
+            <button type="button" class="mini-btn" id="btnCreateSubCancel">取消</button>
+          </div>
+
+          <!-- Optional Custom Filename Row -->
+          <div class="opt-row opt-name-row">
+            <label class="opt-label" for="customNameInput" id="nameFieldLabel">命名</label>
+            <div class="name-input-wrap">
+              <input
+                type="text"
+                id="customNameInput"
+                maxlength="80"
+                autocomplete="off"
+                placeholder="留空自动按时间命名"
+              />
+              <button type="button" class="clear-input-btn hidden" id="btnClearName" aria-label="清空文件名">&times;</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Upload Progress Bar -->
+        <div class="upload-progress hidden" id="uploadProgressWrap">
+          <div class="upload-progress-bar" id="uploadProgressBar"></div>
+        </div>
+
+        <!-- Primary Retake & Save Actions -->
+        <div class="preview-actions">
+          <button type="button" class="action-btn btn-retake" id="btnRetake">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="1 4 1 10 7 10"/>
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+            </svg>
+            <span>重拍</span>
+          </button>
+
+          <button type="button" class="action-btn btn-save" id="btnSavePhoto">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+            <span id="btnSaveLabel">保存到电脑</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- Recent Saved History Drawer                                         -->
+    <!-- =================================================================== -->
+    <div class="drawer-backdrop hidden" id="historyDrawer" role="dialog" aria-modal="true" aria-label="已保存照片记录">
+      <div class="drawer-sheet">
+        <div class="drawer-header">
+          <div>
+            <h3>已保存到电脑</h3>
+            <p id="historySubtitle">当前文件夹照片列表</p>
+          </div>
+          <button type="button" class="drawer-close" id="btnCloseHistory" aria-label="关闭">&times;</button>
+        </div>
+        <div class="drawer-body" id="historyList"></div>
+        <div class="drawer-footer hidden" id="historyFooter">
+          <div class="export-summary">
+            <button type="button" class="export-select-all" id="btnSelectAll">全选</button>
+            <span class="export-count" id="exportCount">已选 0 张</span>
+          </div>
+          <div class="export-actions">
+            <button type="button" class="export-btn" id="btnExportZip" disabled>导出 ZIP</button>
+            <button type="button" class="export-btn export-btn-ghost" id="btnExportPdf" disabled>导出 PDF</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- PIN Lock Overlay (only shown when PIN security enabled on PC)       -->
+    <!-- =================================================================== -->
+    <div class="pin-overlay hidden" id="pinOverlay" role="dialog" aria-modal="true">
+      <form class="pin-card" id="mobilePinForm">
+        <div class="pin-lock-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+        </div>
+        <h2>输入访问 PIN 码</h2>
+        <p>电脑端已开启局域网保护，验证后即可拍照保存</p>
+        <input
+          type="password"
+          inputmode="numeric"
+          pattern="\d*"
+          maxlength="8"
+          id="mobilePinInput"
+          placeholder="请输入 PIN 码"
+          required
+        />
+        <button type="submit" class="pin-submit-btn">确认进入</button>
+        <p class="pin-error hidden" id="mobilePinError"></p>
+      </form>
+    </div>
+
+    <!-- Floating Toast Notification -->
+    <div class="mobile-toast hidden" id="mobileToast" role="status" aria-live="polite"></div>
+  </div>
+
+  <!-- Offscreen Capture Canvas -->
+  <canvas id="captureCanvas" class="sr-only"></canvas>
+
+  <script src="/js/shoot.js"></script>
+</body>
+</html>

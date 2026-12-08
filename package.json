@@ -1,0 +1,31 @@
+{
+  "name": "snap-local",
+  "version": "1.4.0",
+  "description": "SnapLocal 局域网手机拍照本地保存工具 — 网页相机多拍/自动裁边、系统相机直存、批量导出 ZIP/PDF；零运行时依赖，可打包为单文件 exe",
+  "main": "server.js",
+  "private": true,
+  "engines": {
+    "node": ">=16.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "open": "node server.js --open",
+    "http-only": "node server.js --no-https",
+    "build:exe": "node build/build-exe.js"
+  },
+  "bin": "server.js",
+  "pkg": {
+    "assets": [
+      "public/**/*",
+      "lib/tray.ps1"
+    ],
+    "targets": [
+      "node22-win-x64"
+    ],
+    "outputPath": "dist"
+  },
+  "devDependencies": {
+    "@yao-pkg/pkg": "^6.25.0",
+    "resedit": "3.1.1"
+  }
+}
