@@ -1,0 +1,127 @@
+name: Release
+
+# 打一个 v* 标签（例如 v1.4.0）即自动构建 Windows 单文件 exe 并发布 GitHub Release。
+on:
+  push:
+    tags:
+      - "v*"
+  # 支持在 Actions 页面手动触发（使用 package.json 中的版本号）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & Release (Windows x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      # 缓存 pkg 预编译的 Node 二进制，避免每次发布都重新下载
+      - name: Cache pkg binaries
+        uses: actions/cache@v4
+        with:
+          path: .pkg-cache
+          key: pkg-${{ runner.os }}-node22-win-x64-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(node -p "require('./package.json').version")"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building SnapLocal $VERSION"
+
+      - name: Sync package.json version
+        shell: bash
+        run: |
+          npm version "${{ steps.version.outputs.version }}" \
+            --no-git-tag-version --allow-same-version
+
+      - name: Build single-file exe
+        run: npm run build:exe
+
+      - name: Verify executable
+        shell: bash
+        run: |
+          ls -lh dist
+          node -e "const fs=require('fs');const s=fs.statSync('dist/SnapLocal.exe');if(s.size<20*1024*1024)throw new Error('exe too small: '+s.size);console.log('exe size:',(s.size/1048576).toFixed(1)+'MB')"
+
+      - name: Package share zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist/SnapLocal.exe","dist/使用说明.txt" `
+            -DestinationPath "dist/SnapLocal-Windows-x64.zip" -Force
+          Get-ChildItem dist | Select-Object Name,Length
+
+      - name: Compute SHA256
+        id: sha
+        shell: pwsh
+        run: |
+          $exe = (Get-FileHash "dist/SnapLocal.exe" -Algorithm SHA256).Hash.ToLower()
+          $zip = (Get-FileHash "dist/SnapLocal-Windows-x64.zip" -Algorithm SHA256).Hash.ToLower()
+          "exe=$exe" >> $env:GITHUB_OUTPUT
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+          Write-Host "EXE SHA256: $exe"
+          Write-Host "ZIP SHA256: $zip"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: SnapLocal ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', steps.version.outputs.version) }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', steps.version.outputs.version) }}
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          body: |
+            ## SnapLocal ${{ steps.version.outputs.version }}
+
+            局域网手机拍照本地保存工具 —— 零运行时依赖，下载即用。
+
+            ### 下载
+
+            | 文件 | 说明 |
+            | --- | --- |
+            | `SnapLocal.exe` | Windows 10/11 x64 单文件程序，双击即可运行 |
+            | `SnapLocal-Windows-x64.zip` | 包含 exe 与《使用说明.txt》 |
+
+            ### 使用方法
+
+            1. 双击 `SnapLocal.exe`，右下角托盘出现 SnapLocal 图标，浏览器自动打开控制台。
+            2. 手机连接同一 Wi-Fi，扫描控制台左侧二维码即可拍照，照片直接保存到电脑本地文件夹。
+            3. 右键托盘图标可打开控制台、照片文件夹、复制手机地址、启动/停止服务或退出。
+
+            ### 校验值（SHA256）
+
+            ```
+            SnapLocal.exe            ${{ steps.sha.outputs.exe }}
+            SnapLocal-Windows-x64.zip ${{ steps.sha.outputs.zip }}
+            ```
+
+            ### 注意
+
+            程序未做代码签名。首次运行时 Windows SmartScreen 可能提示“已保护你的电脑”，
+            点击「更多信息 → 仍要运行」即可；部分杀毒软件可能误报，请添加信任。
+          files: |
+            dist/SnapLocal.exe
+            dist/SnapLocal-Windows-x64.zip

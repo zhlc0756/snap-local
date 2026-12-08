@@ -1,5 +1,7 @@
 # SnapLocal · 局域网手机拍照本地保存工具
 
+[![Release](https://img.shields.io/github/v/release/zhlc0756/snap-local?label=release&color=0f766e)](https://github.com/zhlc0756/snap-local/releases/latest) [![Build](https://img.shields.io/github/actions/workflow/status/zhlc0756/snap-local/release.yml?label=build)](https://github.com/zhlc0756/snap-local/actions/workflows/release.yml)
+
 一个**零第三方依赖、无需 `npm install`、完全离线可用**的局域网拍照直存工具。  
 在电脑本地启动后，手机连接同一 Wi-Fi 扫描二维码即可打开拍照页，支持**网页相机多拍 / 自动裁边**与**调用手机系统相机**双模式，拍照后可放大预览、选择**重拍**或**保存**（可选改名/选子文件夹），照片直接写入电脑本地指定文件夹，并在电脑端页面实时展示；支持导入 Excel 名单按姓名逐位拍摄，已存照片支持多选批量导出 **ZIP / PDF**。
 
@@ -140,6 +142,22 @@ npm run build:exe
 产物位于 `dist/SnapLocal.exe`，使用 GUI 子系统（双击不弹黑色命令行窗口），图标来自 `build/icon.ico`。启动后右下角系统托盘会出现 SnapLocal 图标，右键可打开控制台、照片文件夹、复制手机地址、启动/停止服务、查看日志或退出；左键单击打开控制台。首次运行会在 exe 同目录自动创建 `config.json`、`certs/`、`photos/` 和 `SnapLocal.log`；如果 exe 所在目录不可写，会自动回退到 `%LOCALAPPDATA%\SnapLocal`。无人值守运行可加 `--no-tray`。
 
 分享时只需发送 `SnapLocal.exe`（以及可选的 `dist/使用说明.txt`）。程序为未签名单文件，Windows SmartScreen 或部分杀毒软件可能提示“未知发布者”，选择「更多信息 → 仍要运行」即可。
+
+### 自动发布（打 tag 即生成 Release）
+
+仓库内置 `.github/workflows/release.yml`，推送 `v*` 标签后会自动在 Windows 环境构建 exe、打包 zip 并创建 GitHub Release，无需本地打包：
+
+```bash
+# 1. 更新版本号（以 1.4.1 为例）
+npm version 1.4.1 --no-git-tag-version
+git commit -am "chore: bump version to 1.4.1"
+
+# 2. 打标签并推送，自动触发发布
+git tag v1.4.1
+git push origin main --tags
+```
+
+发布完成后，在仓库 **Releases** 页面即可下载 `SnapLocal.exe` 与 `SnapLocal-Windows-x64.zip`，Release 说明会自动附带两者的 SHA256 校验值。也可以在 **Actions → Release → Run workflow** 手动触发（使用 `package.json` 中的版本号）。
 
 ---
 
